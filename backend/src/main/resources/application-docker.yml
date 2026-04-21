@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/moodmatch
+    username: moodmatch
+    password: moodmatch
+
+server:
+  port: 8080
+
+app:
+  ai-service:
+    base-url: http://ai-service:8000

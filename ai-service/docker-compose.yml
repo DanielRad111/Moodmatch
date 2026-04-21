@@ -1,0 +1,20 @@
+services:
+  # Backend FastAPI
+  backend:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: emotion-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app
+      - ./api.py:/app/api.py
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - emotion-network
+
+networks:
+  emotion-network:
+    driver: bridge

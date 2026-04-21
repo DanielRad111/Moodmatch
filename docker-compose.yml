@@ -1,0 +1,82 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: moodmatch-postgres
+    environment:
+      POSTGRES_DB: moodmatch
+      POSTGRES_USER: moodmatch
+      POSTGRES_PASSWORD: moodmatch
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - moodmatch-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U moodmatch" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Spring Boot Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: moodmatch-backend
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - moodmatch-network
+
+  # AI Service (existing FastAPI)
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: moodmatch-ai-service
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ai-service/app:/app/app
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - moodmatch-network
+
+  # Next.js Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: moodmatch-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_BACKEND_URL=http://localhost:8080
+    depends_on:
+      - ai-service
+      - backend
+    networks:
+      - moodmatch-network
+
+volumes:
+  postgres_data:
+
+
+networks:
+  moodmatch-network:
+    driver: bridge

@@ -1,0 +1,21 @@
+# Environments
+.env
+.env.*
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+
+# OS Files
+.DS_Store
+
+# Mac OS
+Thumbs.db
+
+# Virtual Environments
+.venv/
+venv/
+venv_gpu/
+.venv_gpu/
+__pycache__/
