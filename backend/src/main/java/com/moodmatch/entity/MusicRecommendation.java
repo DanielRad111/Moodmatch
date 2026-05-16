@@ -17,4 +17,5 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 public class MusicRecommendation extends Recommendation {
     private String artist;
+    private String genre; // Source genre tag for adaptive feedback
 }

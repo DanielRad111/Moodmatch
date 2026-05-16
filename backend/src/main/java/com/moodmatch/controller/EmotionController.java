@@ -1,6 +1,7 @@
 package com.moodmatch.controller;
 
 import com.moodmatch.dto.EmotionResponse;
+import com.moodmatch.enums.Emotion;
 import com.moodmatch.security.UserPrincipal;
 import com.moodmatch.service.EmotionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/emotions")
@@ -31,6 +33,15 @@ public class EmotionController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam("file") MultipartFile file) throws IOException {
         return ResponseEntity.ok(emotionService.recognizeEmotion(principal.getId(), file));
+    }
+
+    @PostMapping("/manual")
+    @Operation(summary = "Record a manually selected emotion (no image required)")
+    public ResponseEntity<EmotionResponse> recordManualEmotion(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body) {
+        Emotion emotion = Emotion.valueOf(body.get("emotion").toUpperCase());
+        return ResponseEntity.ok(emotionService.recordManualEmotion(principal.getId(), emotion));
     }
 
     @GetMapping("/history")

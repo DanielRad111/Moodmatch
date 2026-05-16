@@ -1,6 +1,7 @@
 package com.moodmatch.controller;
 
 import com.moodmatch.dto.RecommendationResponse;
+import com.moodmatch.enums.RecommendationFeedback;
 import com.moodmatch.enums.RecommendationType;
 import com.moodmatch.security.UserPrincipal;
 import com.moodmatch.service.RecommendationService;
@@ -15,6 +16,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/recommendations")
@@ -31,6 +33,17 @@ public class RecommendationController {
             @PathVariable Long emotionRecordId) {
         return ResponseEntity.ok(
                 recommendationService.generateRecommendations(principal.getId(), emotionRecordId));
+    }
+
+    @PutMapping("/{id}/feedback")
+    @Operation(summary = "Submit feedback (LIKED/DISLIKED) for a recommendation")
+    public ResponseEntity<RecommendationResponse> submitFeedback(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        RecommendationFeedback feedback = RecommendationFeedback.valueOf(body.get("feedback").toUpperCase());
+        return ResponseEntity.ok(
+                recommendationService.submitFeedback(principal.getId(), id, feedback));
     }
 
     @GetMapping("/history")

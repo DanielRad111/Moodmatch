@@ -61,6 +61,32 @@ public class EmotionService {
     }
 
     /**
+     * Record a manually selected emotion without calling the AI service.
+     * Stores the emotion with a confidence of 100.0 (explicit user choice).
+     */
+    @Transactional
+    public EmotionResponse recordManualEmotion(Long userId, Emotion emotion) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("User not found"));
+
+        log.info("Recording manual emotion: {} for user: {}", emotion, userId);
+
+        EmotionRecord record = EmotionRecord.builder()
+                .user(user)
+                .emotion(emotion)
+                .confidence(100.0)
+                .build();
+        record = emotionRecordRepository.save(record);
+
+        return EmotionResponse.builder()
+                .id(record.getId())
+                .emotion(record.getEmotion())
+                .confidence(record.getConfidence())
+                .timestamp(record.getTimestamp())
+                .build();
+    }
+
+    /**
      * Get paginated emotion history for a user.
      */
     @Transactional(readOnly = true)
