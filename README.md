@@ -3,33 +3,34 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Java: 21](https://img.shields.io/badge/Java-21-orange.svg)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.3-brightgreen.svg)
-![Next.js](https://img.shields.io/badge/Next.js-16.1.1-black.svg)
+![Next.js](https://img.shields.io/badge/Next.js-15.0.0-black.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.13+-FF6F00.svg)
 
 **MoodMatch** is a robust, full-stack microservices application developed as a Bachelor's thesis project. Its primary function is to detect a user's current emotional state in real-time using a custom-trained Convolutional Neural Network (CNN) on facial images, and then provide highly personalized music and movie recommendations based on the detected psychometric state.
 
-The recommendation engine leverages a sophisticated **Crossover Blending Pipeline**, intersecting real-time psychological data with explicit user preferences via the Spotify and TMDB APIs.
+The recommendation engine leverages a sophisticated **Emotion Content Matrix**, calculating mathematical affinities between real-time psychological data, explicit user preferences, and media metadata retrieved via the Spotify and TMDB APIs.
 
 ---
 
-## 🏗️ Architecture overview
+## 🏗️ Architecture Overview
 
-The application leverages a modern microservices architecture orchestrated via Docker. It consists of four isolated containers communicating across a custom bridge network (`moodmatch-network`):
+The application utilizes a modern microservices architecture orchestrated via Docker. It consists of four isolated containers communicating across a custom bridge network (`moodmatch-network`):
 
-1.  **AI Service (`/ai-service`)**: Deep Learning inference and facial detection API (Python/FastAPI).
-2.  **Backend (`/backend`)**: Core business logic, secure integrations, and algorithmic blending (Java/Spring Boot 3).
-3.  **Frontend (`/frontend`)**: Responsive, dynamic web interface (Next.js/React/TailwindCSS).
-4.  **Database**: Persistent relational storage (PostgreSQL 16).
+1.  **AI Service (`/ai-service`)**: Deep Learning inference and facial detection API (Python/FastAPI, TensorFlow, OpenCV).
+2.  **Backend (`/backend`)**: Core business logic, secure integrations, and algorithmic scoring pipeline (Java/Spring Boot 3).
+3.  **Frontend (`/frontend`)**: A premium, "Stripe-inspired" desktop-first web interface featuring glassmorphism and modern aesthetics (Next.js/React/TailwindCSS).
+4.  **Database**: Persistent relational storage for user profiles, histories, and algorithmic feedback data (PostgreSQL 16).
 
 ---
 
-## ✨ Key Features
+## ✨ Key Technical Features
 
 - **Real-Time Facial Emotion Recognition (FER):** Captures webcam frames and detects 7 distinct human emotions (Angry, Disgust, Fear, Happy, Neutral, Sad, Surprise) using a custom TensorFlow/Keras CNN trained on the FER-2013 dataset.
+- **Emotion Content Matrix:** Instead of relying on external APIs for filtering, MoodMatch fetches broad pools of media and scores them internally. A complex weight matrix computes compatibility scores (0.0 to 1.0) by blending the CNN's emotion confidence with specific music/movie genres.
+- **Adaptive Feedback Loop:** The system learns from user interactions. Clicking "Like" or "Dislike" on a recommendation dynamically shifts the mathematical weights in the Emotion Matrix in real-time, personalizing the algorithm to individual tastes.
 - **Cognitive Regulation Strategy:** Users can opt for "Matching" (validating their current emotion) or "Regulation" (intercepting negative emotions like SAD and actively up-shifting the user to HAPPY content).
-- **Parallel Semantic Blending:** Bypasses API limitations by executing independent, randomized queries to Spotify, seamlessly shuffling explicit user taste with psychometric context.
-- **Crossover Blending:** Executes aggressive Boolean AND intersections on TMDB to find highly specific niche content (e.g., Action-Comedies) with automatic fallback redundancy.
+- **Anti-Fatigue Guardrails:** Enforces strict temporal filtering windows and greedy diversity constraints (e.g., maximum one track per artist) to prevent recommendation echo chambers.
 - **Stateless Security:** Fully secured via Spring Security and JSON Web Tokens (JWT).
 
 ---
@@ -72,10 +73,12 @@ The entire microservices ecosystem can be booted with a single command:
 docker compose up --build -d
 ```
 
-**Access Points:**
+**Access Points (Docker):**
 - **Frontend App:** `http://localhost:3000`
 - **Backend API & Swagger Docs:** `http://localhost:8080/swagger-ui.html`
 - **AI Inference API:** `http://localhost:8000/docs`
+
+> **Local dev note:** When running the backend with `./mvnw spring-boot:run` outside Docker, it starts on port **8081** (configured in `application.yml`). The `frontend/.env.local` is set to `http://localhost:8081` for this case. Docker Compose uses port **8080**.
 
 ---
 
@@ -89,9 +92,9 @@ MoodMatch/
 ├── backend/              # Java/Spring Boot orchestration microservice
 │   ├── src/main/java     # Core architecture (Controllers, Services, JWT)
 │   └── src/main/resources# Application YAML properties
-├── frontend/             # Next.js 16 Web Application
+├── frontend/             # Next.js 15 Web Application
 │   ├── app/              # App Router pages and layouts
-│   └── components/       # React components (WebcamCapture, MediaCarousels)
+│   └── components/       # Premium React components (Glassmorphism UI)
 ├── docker-compose.yml    # Root deployment orchestrator
 └── .env                  # (Ignored) Secure credentials
 ```

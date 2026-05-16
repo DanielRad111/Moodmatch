@@ -19,3 +19,6 @@ venv/
 venv_gpu/
 .venv_gpu/
 __pycache__/
+
+# Build artifacts
+build_output.txt

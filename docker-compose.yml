@@ -49,6 +49,8 @@ services:
       - ./ai-service/app:/app/app
     environment:
       - PYTHONUNBUFFERED=1
+      # Comma-separated list of allowed CORS origins (add your production domain here)
+      - ALLOWED_ORIGINS=http://localhost:3000
     networks:
       - moodmatch-network
 

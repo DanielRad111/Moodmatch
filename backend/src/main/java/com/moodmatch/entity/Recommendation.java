@@ -1,6 +1,7 @@
 package com.moodmatch.entity;
 
 import com.moodmatch.enums.RecommendationType;
+import com.moodmatch.enums.RecommendationFeedback;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -46,6 +47,10 @@ public abstract class Recommendation {
     private String thumbnailUrl;
 
     private Double score; // recommendation relevance score
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback")
+    private RecommendationFeedback feedback;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -1,5 +1,6 @@
 package com.moodmatch.dto;
 
+import com.moodmatch.enums.RecommendationFeedback;
 import com.moodmatch.enums.RecommendationType;
 import lombok.*;
 
@@ -17,5 +18,6 @@ public class RecommendationResponse {
     private String director;
     private String thumbnailUrl;
     private Double score;
+    private RecommendationFeedback feedback;
     private EmotionResponse emotion;
 }
