@@ -96,6 +96,20 @@ export const authApi = {
     }, false),
 };
 
+export const faceAuthApi = {
+  register: (imageBase64: string) =>
+    request<AuthResponse>('/api/auth/face/register', {
+      method: 'POST',
+      body: JSON.stringify({ imageBase64 }),
+    }), // Authenticated (uses Bearer token automatically)
+
+  login: (imageBase64: string) =>
+    request<AuthResponse>('/api/auth/face/login', {
+      method: 'POST',
+      body: JSON.stringify({ imageBase64 }),
+    }, false), // Unauthenticated
+};
+
 // --- Emotions ---
 
 export const emotionApi = {

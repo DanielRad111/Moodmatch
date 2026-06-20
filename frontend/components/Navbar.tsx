@@ -314,7 +314,7 @@ function MobileDrawer({
         aria-hidden="true"
         onClick={onClose}
         className={[
-          'fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm',
+          'fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm md:hidden',
           'transition-opacity duration-300',
           open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
         ].join(' ')}
@@ -326,7 +326,7 @@ function MobileDrawer({
         aria-modal="true"
         aria-label="Navigation menu"
         className={[
-          'fixed top-0 right-0 bottom-0 z-[70] w-[300px]',
+          'fixed top-0 right-0 bottom-0 z-[70] w-[300px] md:hidden',
           'bg-[#0d0d0d] border-l border-white/[0.07]',
           'shadow-[-16px_0_60px_-12px_rgba(0,0,0,0.8)]',
           'flex flex-col',

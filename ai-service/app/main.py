@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 import io
 from app.emotion_recognizer import FaceEmotionRecognizer
+from app.face_embedding import router as face_embedding_router
 import os
 
 app = FastAPI(
@@ -18,6 +19,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Face-embedding router (InsightFace / ArcFace)
+app.include_router(face_embedding_router)
 
 # Global recognizer instance
 recognizer = None

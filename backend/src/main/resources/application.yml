@@ -19,6 +19,10 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
 
+  # Flyway
+  flyway:
+    enabled: false
+
 
 
 # Server

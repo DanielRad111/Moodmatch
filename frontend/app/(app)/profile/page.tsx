@@ -5,7 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { userApi, ApiError } from '@/lib/api';
 import type { UserPreference, UserPreferenceRequest, MoodStrategy } from '@/types/api';
 import { AsyncArtistSearch } from '@/components/AsyncArtistSearch';
-import { Check, Loader2, Save, User as UserIcon, Settings2, ShieldCheck, Mail, Calendar, Music, Film, Mic2 } from 'lucide-react';
+import { Check, Loader2, Save, User as UserIcon, Settings2, ShieldCheck, Mail, Calendar, Music, Film, Mic2, ScanFace } from 'lucide-react';
+import CameraModal from '@/components/CameraModal';
 
 const MUSIC_GENRE_OPTIONS = [
   'Acoustic', 'Alternative', 'Ambient', 'Blues', 'Classical', 'Country', 'Dance', 
@@ -22,7 +23,7 @@ const MOVIE_GENRE_OPTIONS = [
 ].map(g => ({ label: g, value: g }));
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, registerFace } = useAuth();
 
   const [prefs, setPrefs] = useState<UserPreference | null>(null);
   const [isLoadingPrefs, setIsLoadingPrefs] = useState(true);
@@ -35,6 +36,12 @@ export default function ProfilePage() {
   const [isSavingPrefs, setIsSavingPrefs]     = useState(false);
   const [prefsSuccess, setPrefsSuccess]       = useState(false);
   const [prefsError, setPrefsError]           = useState<string | null>(null);
+
+  // Face auth states
+  const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
+  const [isRegisteringFace, setIsRegisteringFace] = useState(false);
+  const [faceSuccess, setFaceSuccess] = useState(false);
+  const [faceError, setFaceError] = useState<string | null>(null);
 
   // Profile data
   const [firstName, setFirstName] = useState('');
@@ -92,6 +99,21 @@ export default function ProfilePage() {
       setPrefsSuccess(true); setTimeout(() => setPrefsSuccess(false), 3000);
     } catch (err) { setPrefsError(err instanceof ApiError ? err.message : 'Failed to save preferences.'); }
     finally { setIsSavingPrefs(false); }
+  };
+
+  const handleRegisterFace = async (base64Image: string) => {
+    setIsRegisteringFace(true);
+    setFaceError(null);
+    setFaceSuccess(false);
+    try {
+      await registerFace(base64Image);
+      setFaceSuccess(true);
+      setTimeout(() => setFaceSuccess(false), 3000);
+    } catch (err) {
+      setFaceError(err instanceof ApiError ? err.message : 'Failed to register face.');
+    } finally {
+      setIsRegisteringFace(false);
+    }
   };
 
   const dt = user?.createdAt ? new Date(user.createdAt) : null;
@@ -168,6 +190,35 @@ export default function ProfilePage() {
                  <><Save style={{ width: 16, height: 16 }}/> Save Changes</>}
               </button>
             </div>
+          </div>
+
+          {/* Biometric Auth Card */}
+          <div style={{ background: '#fff', borderRadius: 20, padding: 24, border: '1px solid rgba(0,0,0,0.07)', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+              <div style={{ width: 40, height: 40, borderRadius: 12, background: '#f4f4f5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ScanFace style={{ width: 20, height: 20, color: '#0a0a0a' }} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0a0a0a', margin: 0 }}>Face Login</h2>
+                <p style={{ fontSize: 12, color: '#a1a1aa', margin: 0 }}>Sign in securely using your face</p>
+              </div>
+            </div>
+            
+            <p style={{ fontSize: 13, color: '#52525b', marginBottom: 16, lineHeight: 1.5 }}>
+              Enable Face ID to quickly log into your account without a password. We store a mathematical representation of your face, not your photos.
+            </p>
+
+            {faceError && <p style={{ fontSize: 13, color: '#dc2626', marginBottom: 12, fontWeight: 500 }}>{faceError}</p>}
+            {faceSuccess && <p style={{ fontSize: 13, color: '#16a34a', marginBottom: 12, fontWeight: 500 }}>Face registered successfully!</p>}
+
+            <button onClick={() => setIsCameraModalOpen(true)} disabled={isRegisteringFace} style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
+              padding: '12px', background: '#0a0a0a', color: '#fff',
+              border: 'none', borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s',
+            }}>
+              {isRegisteringFace ? <><Loader2 style={{ width: 16, height: 16, animation: 'spin 1s linear infinite' }}/> Processing...</> : 
+               <><ScanFace style={{ width: 16, height: 16 }}/> Set up Face Login</>}
+            </button>
           </div>
         </div>
 
@@ -294,6 +345,14 @@ export default function ProfilePage() {
       </div>
 
       <style>{`@keyframes spin{to{transform:rotate(360deg)}} @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}`}</style>
+      
+      <CameraModal 
+        isOpen={isCameraModalOpen} 
+        onClose={() => setIsCameraModalOpen(false)} 
+        onCapture={handleRegisterFace}
+        title="Set up Face Login"
+        description="Position your face clearly in the center of the frame and ensure good lighting."
+      />
     </div>
   );
 }

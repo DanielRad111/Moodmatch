@@ -4,18 +4,23 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Sparkles, ArrowRight, Loader2 } from 'lucide-react';
+import { Sparkles, ArrowRight, Loader2, ScanFace } from 'lucide-react';
+import CameraModal from '@/components/CameraModal';
 import { ApiError } from '@/lib/api';
 
 type Mode = 'login' | 'register';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, register } = useAuth();
+  const { login, register, loginWithFace } = useAuth();
 
   const [mode, setMode] = useState<Mode>('login');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Face login
+  const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+  const [isFaceLoading, setIsFaceLoading] = useState(false);
 
   // Form fields
   const [email, setEmail] = useState('');
@@ -23,6 +28,19 @@ export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+
+  const handleFaceLogin = async (base64Image: string) => {
+    setIsFaceLoading(true);
+    setError(null);
+    try {
+      await loginWithFace(base64Image);
+      router.push('/home');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Face not recognized. Please try again.');
+    } finally {
+      setIsFaceLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,7 +159,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || isFaceLoading}
               className="mt-6 w-full bg-white text-black font-bold text-lg rounded-md py-4 flex items-center justify-center gap-2 transition-all hover:bg-zinc-200 active:scale-[0.99] disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed shadow-[0_0_15px_rgba(255,255,255,0.05)] hover:shadow-[0_0_25px_rgba(255,255,255,0.15)]"
             >
               {isLoading ? (
@@ -150,6 +168,30 @@ export default function LoginPage() {
                 mode === 'login' ? 'Sign In' : 'Create Account'
               )}
             </button>
+
+            {/* Face Login – only visible on the sign-in form */}
+            {mode === 'login' && (
+              <>
+                <div className="flex items-center gap-4">
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-xs text-zinc-600 uppercase tracking-widest">or</span>
+                  <div className="flex-1 h-px bg-white/10" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isLoading || isFaceLoading}
+                  onClick={() => setIsFaceModalOpen(true)}
+                  className="w-full border border-white/15 rounded-md py-4 flex items-center justify-center gap-2.5 text-base font-semibold text-zinc-300 hover:border-white/30 hover:text-white hover:bg-white/5 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isFaceLoading ? (
+                    <><Loader2 className="w-5 h-5 animate-spin" /> Verifying face...</>
+                  ) : (
+                    <><ScanFace className="w-5 h-5" /> Sign in with Face ID</>
+                  )}
+                </button>
+              </>
+            )}
           </form>
 
           {/* Toggle */}
@@ -164,6 +206,14 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      <CameraModal
+        isOpen={isFaceModalOpen}
+        onClose={() => setIsFaceModalOpen(false)}
+        onCapture={handleFaceLogin}
+        title="Sign in with Face ID"
+        description="Look directly at the camera. Ensure good lighting for best results."
+      />
 
       <style>{`
         @keyframes fade-in-up {
