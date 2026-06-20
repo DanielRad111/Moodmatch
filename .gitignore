@@ -23,5 +23,9 @@ __pycache__/
 # Build artifacts
 build_output.txt
 
-.claudeignore
+# Local assistant/tooling config — keep out of version control
 CLAUDE.md
+**/CLAUDE.md
+.claude/
+.claudeignore
+memory/
