@@ -7,6 +7,7 @@ import com.moodmatch.dto.UserResponse;
 import com.moodmatch.entity.User;
 import com.moodmatch.repository.UserRepository;
 import com.moodmatch.security.JwtTokenProvider;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -67,9 +68,24 @@ public class FaceAuthService {
     @Transactional
     public AuthResponse registerFace(Long userId, FaceAuthRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found: " + userId));
+                .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
 
         float[] embedding = extractEmbeddingFromAiService(request.getImageBase64());
+
+        // Identity-collision guard: reject if this face is already close to a
+        // DIFFERENT account. Without this, two similar faces (or the same person
+        // enrolling twice) could later log in as the wrong user, since loginFace
+        // picks the global nearest neighbour. Self is excluded so re-registration
+        // with one's own face still works.
+        String vectorLiteral = toVectorLiteral(embedding);
+        userRepository.findByFaceEmbeddingNearestExcludingUser(vectorLiteral, L2_THRESHOLD, userId)
+                .ifPresent(other -> {
+                    log.warn("Face registration blocked for user id={}: collides with user id={}",
+                            userId, other.getId());
+                    throw new IllegalArgumentException(
+                            "This face is already registered to another account.");
+                });
+
         user.setFaceEmbedding(embedding);
         userRepository.save(user);
 
@@ -88,6 +104,7 @@ public class FaceAuthService {
      * @return {@link AuthResponse} for the matched user
      * @throws IllegalArgumentException when no face is matched within the threshold
      */
+    @Transactional(readOnly = true)
     public AuthResponse loginFace(FaceAuthRequest request) {
         float[] embedding = extractEmbeddingFromAiService(request.getImageBase64());
 
@@ -111,6 +128,28 @@ public class FaceAuthService {
         String refreshToken = tokenProvider.generateRefreshToken(user.getId());
         return AuthResponse.of(accessToken, refreshToken,
                 tokenProvider.getAccessTokenExpirationMs(), UserResponse.fromEntity(user));
+    }
+
+    /**
+     * Removes the authenticated user's stored face embedding (e.g. GDPR erasure
+     * of biometric data, or to re-enrol from scratch).
+     *
+     * @param userId the authenticated user's ID (from JWT principal)
+     * @throws EntityNotFoundException  when the user does not exist
+     * @throws IllegalArgumentException when no face is currently registered
+     */
+    @Transactional
+    public void deleteFace(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
+
+        if (user.getFaceEmbedding() == null) {
+            throw new IllegalArgumentException("No face is registered for this account.");
+        }
+
+        user.setFaceEmbedding(null);
+        userRepository.save(user);
+        log.info("Face embedding deleted for user id={}", userId);
     }
 
     // -----------------------------------------------------------------------
@@ -142,6 +181,14 @@ public class FaceAuthService {
 
         if (response == null || response.getEmbedding() == null || response.getEmbedding().isEmpty()) {
             throw new RuntimeException("AI service returned an empty embedding.");
+        }
+
+        // For authentication, more than one face in frame is ambiguous and a
+        // potential attack vector (e.g. an attacker beside the victim). Require
+        // exactly one face rather than silently using the largest.
+        if (response.getFaceCount() > 1) {
+            throw new IllegalArgumentException(
+                    "Multiple faces detected. Make sure only your face is visible.");
         }
 
         return toFloatArray(response.getEmbedding());

@@ -48,4 +48,16 @@ public class FaceAuthController {
         AuthResponse response = faceAuthService.loginFace(request);
         return ResponseEntity.ok(response);
     }
+
+    /**
+     * Deletes the caller's stored face embedding (biometric data erasure).
+     * Requires a valid JWT.
+     */
+    @DeleteMapping
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Delete the authenticated user's registered face")
+    public ResponseEntity<Void> deleteFace(@AuthenticationPrincipal UserPrincipal principal) {
+        faceAuthService.deleteFace(principal.getId());
+        return ResponseEntity.noContent().build();
+    }
 }
