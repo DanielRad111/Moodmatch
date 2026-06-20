@@ -4,6 +4,8 @@ import com.moodmatch.enums.Role;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -45,4 +47,13 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /**
+     * 512-dimensional ArcFace embedding stored as a pgvector column.
+     * Mapped to float[] via Hibernate's VECTOR SQL type.
+     * Null when the user has not yet registered a face.
+     */
+    @Column(name = "face_embedding", columnDefinition = "vector(512)")
+    @JdbcTypeCode(SqlTypes.VECTOR)
+    private float[] faceEmbedding;
 }

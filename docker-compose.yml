@@ -1,7 +1,19 @@
 services:
-  # PostgreSQL Database
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: moodmatch-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@moodmatch.ro
+      PGADMIN_DEFAULT_PASSWORD: adminpassword
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - moodmatch-network
+  # PostgreSQL Database (pgvector-enabled)
   postgres:
-    image: postgres:16-alpine
+    image: ankane/pgvector:latest
     container_name: moodmatch-postgres
     environment:
       POSTGRES_DB: moodmatch
@@ -11,6 +23,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./init-pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro
     networks:
       - moodmatch-network
     healthcheck:
