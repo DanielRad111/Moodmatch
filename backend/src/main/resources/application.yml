@@ -32,7 +32,7 @@ server:
 # JWT Configuration
 app:
   jwt:
-    secret: ${JWT_SECRET:WERz92dF4bCLqc0uQW52QyG4roPOF/M75MAZZLp45og=}
+    secret: ${JWT_SECRET}
     expiration-ms: 86400000        # 24 hours
     refresh-expiration-ms: 604800000  # 7 days
 

@@ -79,6 +79,12 @@ docker compose up --build -d
 - **AI Inference API:** `http://localhost:8000/docs`
 
 > **Local dev note:** When running the backend with `./mvnw spring-boot:run` outside Docker, it starts on port **8081** (configured in `application.yml`). The `frontend/.env.local` is set to `http://localhost:8081` for this case. Docker Compose uses port **8080**.
+>
+> **`JWT_SECRET` for local runs:** `application.yml` reads the signing key from the `JWT_SECRET` environment variable with **no fallback** — the app fails fast at startup if it is missing (Docker loads it automatically from `.env`). When running outside Docker, export it into your shell first, e.g.:
+> ```bash
+> export JWT_SECRET=$(grep '^JWT_SECRET=' .env | cut -d= -f2-)
+> cd backend && ./mvnw spring-boot:run
+> ```
 
 ---
 
