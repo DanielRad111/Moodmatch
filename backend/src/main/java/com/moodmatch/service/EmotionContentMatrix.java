@@ -220,6 +220,15 @@ public class EmotionContentMatrix {
         }
 
         /**
+         * Clears all accumulated feedback weight adjustments. Package-private —
+         * intended for test isolation so the static overlay does not leak between
+         * unit tests. Not part of the production API.
+         */
+        static void resetFeedbackAdjustments() {
+                WEIGHT_ADJUSTMENTS.clear();
+        }
+
+        /**
          * Get the effective weight for a genre under a given emotion,
          * combining the static base weight with any feedback adjustments.
          */

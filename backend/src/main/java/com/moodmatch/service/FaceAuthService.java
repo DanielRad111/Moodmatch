@@ -162,7 +162,9 @@ public class FaceAuthService {
      * @param imageBase64 raw Base64 string (data-URI prefix allowed; the AI service strips it)
      * @return float array of length 512
      */
-    private float[] extractEmbeddingFromAiService(String imageBase64) {
+    // Package-private (not private) so unit tests can stub the network call via a
+    // Mockito spy without faking the WebClient fluent chain. No behavioral change.
+    float[] extractEmbeddingFromAiService(String imageBase64) {
         FaceEmbeddingResponse response = webClientBuilder
                 .baseUrl(aiServiceBaseUrl)
                 .build()
