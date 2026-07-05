@@ -11,6 +11,8 @@ import com.moodmatch.enums.MoodStrategy;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Table(name = "user_preferences")
@@ -47,6 +49,13 @@ public class UserPreference {
     @Column(name = "genre")
     @Builder.Default
     private List<String> preferredMovieGenres = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "personal_genre_adjustments", joinColumns = @JoinColumn(name = "preference_id"))
+    @MapKeyColumn(name = "emotion_genre_key")
+    @Column(name = "adjustment")
+    @Builder.Default
+    private Map<String, Double> personalAdjustments = new HashMap<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "mood_strategy", nullable = false)

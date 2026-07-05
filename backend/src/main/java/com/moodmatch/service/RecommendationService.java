@@ -278,6 +278,19 @@ public class RecommendationService {
             log.info("Adaptive feedback: {} weight for genre '{}' under emotion {} by {}",
                     isPositive ? "Increased" : "Decreased",
                     musicRec.getGenre(), emotion, isPositive ? "+0.05" : "-0.05");
+
+            // ── Personal per-user overlay ───────────────────────────────────
+            // Persisted on top of the global crowd overlay so an individual's
+            // preference can override the majority. Key: "EMOTION:genre".
+            UserPreference prefs = userPreferenceRepository.findByUserId(userId)
+                    .orElseGet(() -> UserPreference.builder().user(rec.getUser()).build());
+            String personalKey = emotion.name() + ":" + musicRec.getGenre().toLowerCase().trim();
+            double personalDelta = isPositive ? 0.05 : -0.05;
+            double updated = prefs.getPersonalAdjustments().getOrDefault(personalKey, 0.0) + personalDelta;
+            updated = Math.max(-1.0, Math.min(1.0, updated)); // clamp stored cumulative value
+            prefs.getPersonalAdjustments().put(personalKey, updated);
+            userPreferenceRepository.save(prefs);
+            log.info("Personal adjustment: {} -> {} for user {}", personalKey, updated, userId);
         }
 
         return toResponse(rec);

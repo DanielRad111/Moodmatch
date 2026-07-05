@@ -220,7 +220,8 @@ public class SpotifyService {
                             artistName.toLowerCase().contains(a.toLowerCase()));
 
             // Emotion score from matrix using the source genre tag
-            double emotionScore = EmotionContentMatrix.scoreSpotify(emotion, confidence, sourceGenres);
+            java.util.Map<String, Double> personal = (prefs != null) ? prefs.getPersonalAdjustments() : null;
+            double emotionScore = EmotionContentMatrix.scoreSpotify(emotion, confidence, sourceGenres, personal);
 
             // ── Emotional Veto / VIP Pass ────────────────────────────────────
             // If the track belongs to a preferred artist, grant a "VIP Pass":

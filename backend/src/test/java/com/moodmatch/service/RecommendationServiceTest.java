@@ -386,5 +386,97 @@ class RecommendationServiceTest {
 
             assertThat(rec.getFeedback()).isEqualTo(RecommendationFeedback.LIKED);
         }
+
+        @Test
+        @DisplayName("LIKED music adds +0.05 personal adjustment for EMOTION:genre and saves prefs")
+        void musicLikedWritesPersonalAdjustment() {
+            EmotionRecord record = emotionRecord(Emotion.HAPPY, 80.0);
+            MusicRecommendation rec = MusicRecommendation.builder()
+                    .user(user).emotionRecord(record).genre("pop").title("t").artist("A").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+            UserPreference prefs = UserPreference.builder().user(user).build();
+            when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
+            }
+
+            ArgumentCaptor<UserPreference> saved = ArgumentCaptor.forClass(UserPreference.class);
+            verify(userPreferenceRepository).save(saved.capture());
+            assertThat(saved.getValue().getPersonalAdjustments())
+                    .containsEntry("HAPPY:pop", 0.05);
+        }
+
+        @Test
+        @DisplayName("DISLIKED music subtracts 0.05 personal adjustment")
+        void musicDislikedWritesNegativeAdjustment() {
+            EmotionRecord record = emotionRecord(Emotion.SAD, 80.0);
+            MusicRecommendation rec = MusicRecommendation.builder()
+                    .user(user).emotionRecord(record).genre("emo").title("t").artist("A").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+            UserPreference prefs = UserPreference.builder().user(user).build();
+            when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.DISLIKED);
+            }
+
+            ArgumentCaptor<UserPreference> saved = ArgumentCaptor.forClass(UserPreference.class);
+            verify(userPreferenceRepository).save(saved.capture());
+            assertThat(saved.getValue().getPersonalAdjustments())
+                    .containsEntry("SAD:emo", -0.05);
+        }
+
+        @Test
+        @DisplayName("repeated likes accumulate on the same EMOTION:genre key")
+        void personalAdjustmentAccumulates() {
+            EmotionRecord record = emotionRecord(Emotion.HAPPY, 80.0);
+            MusicRecommendation rec = MusicRecommendation.builder()
+                    .user(user).emotionRecord(record).genre("pop").title("t").artist("A").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+            UserPreference prefs = UserPreference.builder().user(user).build();
+            prefs.getPersonalAdjustments().put("HAPPY:pop", 0.05);
+            when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
+            }
+
+            assertThat(prefs.getPersonalAdjustments()).containsEntry("HAPPY:pop", 0.10);
+        }
+
+        @Test
+        @DisplayName("creates a UserPreference when the user has none")
+        void createsPrefsWhenAbsent() {
+            EmotionRecord record = emotionRecord(Emotion.HAPPY, 80.0);
+            MusicRecommendation rec = MusicRecommendation.builder()
+                    .user(user).emotionRecord(record).genre("pop").title("t").artist("A").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+            when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
+            }
+
+            ArgumentCaptor<UserPreference> saved = ArgumentCaptor.forClass(UserPreference.class);
+            verify(userPreferenceRepository).save(saved.capture());
+            assertThat(saved.getValue().getUser()).isEqualTo(user);
+            assertThat(saved.getValue().getPersonalAdjustments()).containsEntry("HAPPY:pop", 0.05);
+        }
+
+        @Test
+        @DisplayName("movie feedback does not write personal adjustments")
+        void movieFeedbackWritesNoPersonalAdjustment() {
+            Recommendation rec = MovieRecommendation.builder()
+                    .user(user).emotionRecord(emotionRecord(Emotion.HAPPY, 80.0))
+                    .title("t").director("d").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
+            }
+
+            verify(userPreferenceRepository, never()).save(any());
+        }
     }
 }

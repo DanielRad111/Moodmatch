@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -158,6 +159,87 @@ class EmotionContentMatrixTest {
             }
             double score = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"));
             assertThat(score).isCloseTo(0.0, within(TOL));
+        }
+    }
+
+    @Nested
+    @DisplayName("personal adjustments")
+    class PersonalAdjustments {
+
+        @Test
+        @DisplayName("personal LIKE raises the effective Spotify weight")
+        void personalRaisesSpotify() {
+            // "soul" base under HAPPY is 0.65; +0.20 personal -> 0.85
+            Map<String, Double> personal = Map.of("HAPPY:soul", 0.20);
+            double score = EmotionContentMatrix.scoreSpotify(
+                    Emotion.HAPPY, 1.0, List.of("soul"), personal);
+            assertThat(score).isCloseTo(0.85, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("personal DISLIKE lowers the effective Spotify weight")
+        void personalLowersSpotify() {
+            // "soul" base under HAPPY is 0.65; -0.20 personal -> 0.45
+            Map<String, Double> personal = Map.of("HAPPY:soul", -0.20);
+            double score = EmotionContentMatrix.scoreSpotify(
+                    Emotion.HAPPY, 1.0, List.of("soul"), personal);
+            assertThat(score).isCloseTo(0.45, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("personal DISLIKE counteracts a saturated global LIKE")
+        void personalCounteractsGlobalCrowd() {
+            for (int i = 0; i < 20; i++) {
+                EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.HAPPY, "soul", true);
+            }
+            double crowdOnly = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"));
+            assertThat(crowdOnly).isCloseTo(1.0, within(1e-6));
+
+            Map<String, Double> personal = Map.of("HAPPY:soul", -0.30);
+            double withPersonal = EmotionContentMatrix.scoreSpotify(
+                    Emotion.HAPPY, 1.0, List.of("soul"), personal);
+            assertThat(withPersonal).isCloseTo(0.70, within(1e-6));
+            assertThat(withPersonal).isLessThan(crowdOnly);
+        }
+
+        @Test
+        @DisplayName("null/empty personal map equals the 3-arg result")
+        void nullPersonalIsNoOp() {
+            double threeArg = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"));
+            double nullMap = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"), null);
+            double emptyMap = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"), Map.of());
+            assertThat(nullMap).isCloseTo(threeArg, within(1e-9));
+            assertThat(emptyMap).isCloseTo(threeArg, within(1e-9));
+        }
+
+        @Test
+        @DisplayName("effective weight is clamped to [0,1] despite a large personal value")
+        void personalClampedToCeiling() {
+            Map<String, Double> personal = Map.of("HAPPY:soul", 5.0);
+            double score = EmotionContentMatrix.scoreSpotify(
+                    Emotion.HAPPY, 1.0, List.of("soul"), personal);
+            assertThat(score).isCloseTo(1.0, within(1e-9));
+        }
+
+        @Test
+        @DisplayName("personal adjustment applies to a substring-resolved genre (does not suppress the base weight)")
+        void personalAppliesToSubstringResolvedGenre() {
+            // "southern hip hop" is not an exact matrix key but resolves via substring to
+            // "hip hop" (ANGRY = 0.65). A personal LIKE must RAISE it (0.65 + 0.20 = 0.85),
+            // not collapse it by skipping the substring scan.
+            Map<String, Double> personal = Map.of("ANGRY:southern hip hop", 0.20);
+            double score = EmotionContentMatrix.scoreSpotify(
+                    Emotion.ANGRY, 1.0, List.of("southern hip hop"), personal);
+            assertThat(score).isCloseTo(0.85, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("personal adjustment applies to TMDB emotion weight")
+        void personalAdjustsTmdb() {
+            Map<String, Double> personal = Map.of("HAPPY:35", -0.40);
+            double score = EmotionContentMatrix.scoreTmdb(
+                    Emotion.HAPPY, 1.0, List.of(35), personal);
+            assertThat(score).isCloseTo(0.60, within(1e-6));
         }
     }
 }

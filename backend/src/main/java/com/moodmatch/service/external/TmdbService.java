@@ -87,7 +87,8 @@ public class TmdbService {
         List<Map<String, String>> scored = new ArrayList<>();
         for (Map<String, Object> movie : rawCandidates) {
             List<Integer> genreIds = (List<Integer>) movie.getOrDefault("genre_ids", List.of());
-            double emotionScore = EmotionContentMatrix.scoreTmdb(emotion, confidence, genreIds);
+            java.util.Map<String, Double> personal = (prefs != null) ? prefs.getPersonalAdjustments() : null;
+            double emotionScore = EmotionContentMatrix.scoreTmdb(emotion, confidence, genreIds, personal);
 
             // Preference bonus: +0.15 if any genre overlaps with user's preferred genres
             double prefBonus = 0.0;

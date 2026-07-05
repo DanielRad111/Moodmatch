@@ -229,8 +229,19 @@ public class EmotionContentMatrix {
         }
 
         /**
+         * Per-user personal adjustment for a genre under an emotion.
+         * Key format: "EMOTION:genre". Returns 0.0 when absent or the map is null.
+         */
+        private static double personalAdj(Map<String, Double> personalAdjustments, Emotion emotion, String genreKey) {
+                if (personalAdjustments == null || personalAdjustments.isEmpty()) return 0.0;
+                Double adj = personalAdjustments.get(emotion.name() + ":" + genreKey);
+                return adj != null ? adj : 0.0;
+        }
+
+        /**
          * Get the effective weight for a genre under a given emotion,
-         * combining the static base weight with any feedback adjustments.
+         * combining the static base weight with any global feedback adjustments.
+         * Personal per-user adjustments are applied by the caller after base resolution.
          */
         private static double getEffectiveWeight(Map<String, Double> baseWeights, Emotion emotion, String genre) {
                 double base = baseWeights.getOrDefault(genre, -1.0);
@@ -242,7 +253,7 @@ public class EmotionContentMatrix {
                                 return Math.max(0.0, Math.min(1.0, base + adj));
                         }
                 }
-                return base;
+                return base; // may be the -1 sentinel meaning "unmapped, no adjustment"
         }
 
         // =========================================================================
@@ -258,6 +269,11 @@ public class EmotionContentMatrix {
          * @return score in [0.0, 1.0]
          */
         public static double scoreTmdb(Emotion emotion, double confidence, List<Integer> genreIds) {
+                return scoreTmdb(emotion, confidence, genreIds, Map.of());
+        }
+
+        public static double scoreTmdb(Emotion emotion, double confidence, List<Integer> genreIds,
+                        Map<String, Double> personalAdjustments) {
                 if (genreIds == null || genreIds.isEmpty())
                         return 0.0;
 
@@ -266,8 +282,9 @@ public class EmotionContentMatrix {
                 double bestScore = 0.0;
                 for (Integer genreId : genreIds) {
                         double emotionWeight = emotionWeights.getOrDefault(genreId, 0.0);
+                        emotionWeight = Math.max(0.0, Math.min(1.0,
+                                        emotionWeight + personalAdj(personalAdjustments, emotion, String.valueOf(genreId))));
                         double neutralWeight = TMDB_NEUTRAL_WEIGHTS.getOrDefault(genreId, 0.0);
-                        // Blend: high confidence → pure emotion; low confidence → drift to neutral
                         double blendedWeight = confidence * emotionWeight + (1.0 - confidence) * neutralWeight;
                         bestScore = Math.max(bestScore, blendedWeight);
                 }
@@ -287,6 +304,11 @@ public class EmotionContentMatrix {
          * @return score in [0.0, 1.0]
          */
         public static double scoreSpotify(Emotion emotion, double confidence, List<String> artistGenres) {
+                return scoreSpotify(emotion, confidence, artistGenres, Map.of());
+        }
+
+        public static double scoreSpotify(Emotion emotion, double confidence, List<String> artistGenres,
+                        Map<String, Double> personalAdjustments) {
                 if (artistGenres == null || artistGenres.isEmpty())
                         return confidence * 0.3; // small default
 
@@ -296,10 +318,8 @@ public class EmotionContentMatrix {
                 for (String genre : artistGenres) {
                         String normalizedGenre = genre.toLowerCase().trim();
 
-                        // --- Emotion weight: exact match first (with feedback overlay), then substring scan ---
                         double emotionWeight = getEffectiveWeight(emotionWeights, emotion, normalizedGenre);
                         if (emotionWeight < 0) {
-                                // No exact match — scan matrix keys for substring containment
                                 emotionWeight = 0.0;
                                 for (Map.Entry<String, Double> entry : emotionWeights.entrySet()) {
                                         double effectiveEntry = getEffectiveWeight(emotionWeights, emotion, entry.getKey());
@@ -309,6 +329,10 @@ public class EmotionContentMatrix {
                                         }
                                 }
                         }
+                        // Per-user personal overlay on the resolved emotion weight (single clamp),
+                        // mirroring scoreTmdb so the substring scan is never short-circuited.
+                        emotionWeight = Math.max(0.0, Math.min(1.0,
+                                        emotionWeight + personalAdj(personalAdjustments, emotion, normalizedGenre)));
 
                         // --- Neutral weight: exact match first, then substring scan ---
                         double neutralWeight = SPOTIFY_NEUTRAL_WEIGHTS.getOrDefault(normalizedGenre, -1.0);
