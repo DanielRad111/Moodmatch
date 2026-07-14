@@ -69,11 +69,23 @@ class EmotionContentMatrixTest {
         }
 
         @Test
-        @DisplayName("takes the best-scoring genre when several are present")
-        void picksBestGenre() {
-            // HAPPY: Comedy(35)=1.00, Drama(18)=0.15 → best is 1.00
+        @DisplayName("averages the weights when several genres are present")
+        void averagesGenres() {
+            // HAPPY: Comedy(35)=1.00, Drama(18)=0.15 → mean is 0.575
             double score = EmotionContentMatrix.scoreTmdb(Emotion.HAPPY, 1.0, List.of(18, 35));
-            assertThat(score).isCloseTo(1.0, within(TOL));
+            assertThat(score).isCloseTo(0.575, within(TOL));
+        }
+
+        @Test
+        @DisplayName("off-mood genres dilute the score: action-drama < pure drama for SAD")
+        void offMoodGenresDiluteScore() {
+            // SAD: Drama(18)=1.00, Action(28)=unmapped(0). A blockbuster carrying a
+            // Drama tag must not score as high as an actual drama.
+            double pureDrama = EmotionContentMatrix.scoreTmdb(Emotion.SAD, 1.0, List.of(18));
+            double actionDrama = EmotionContentMatrix.scoreTmdb(Emotion.SAD, 1.0, List.of(28, 18));
+
+            assertThat(pureDrama).isCloseTo(1.0, within(TOL));
+            assertThat(actionDrama).isLessThan(pureDrama);
         }
     }
 
@@ -102,6 +114,33 @@ class EmotionContentMatrixTest {
         void caseInsensitive() {
             double score = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("POP"));
             assertThat(score).isCloseTo(1.0, within(TOL));
+        }
+
+        @Test
+        @DisplayName("hyphenated dataset tag matches the spaced matrix key")
+        void hyphenatedTagMatchesSpacedKey() {
+            // The local dataset uses hyphenated tags ("hip-hop"); the matrix key is
+            // "hip hop" (ANGRY = 0.65). Both spellings must score identically.
+            double hyphenated = EmotionContentMatrix.scoreSpotify(Emotion.ANGRY, 1.0, List.of("hip-hop"));
+            assertThat(hyphenated).isCloseTo(0.65, within(TOL));
+        }
+
+        @Test
+        @DisplayName("hyphenated tag resolves to its exact key, not a weaker substring match")
+        void hyphenatedTagPrefersExactKey() {
+            // "hard-rock" must resolve to "hard rock" (ANGRY = 0.85),
+            // not fall through to the "rock" substring (0.75).
+            double score = EmotionContentMatrix.scoreSpotify(Emotion.ANGRY, 1.0, List.of("hard-rock"));
+            assertThat(score).isCloseTo(0.85, within(TOL));
+        }
+
+        @Test
+        @DisplayName("hyphenated matrix keys still match their own spelling")
+        void hyphenatedMatrixKeyStillMatches() {
+            // "k-pop" is a hyphenated key in the HAPPY matrix (0.70); normalization
+            // must not break lookups for tags that were already hyphenated.
+            double score = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("k-pop"));
+            assertThat(score).isCloseTo(0.70, within(TOL));
         }
 
         @Test
@@ -138,6 +177,56 @@ class EmotionContentMatrixTest {
 
             double after = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("soul"));
             assertThat(after).isCloseTo(0.60, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("feedback on a hyphenated tag adjusts the spaced matrix key")
+        void hyphenatedFeedbackAffectsSpacedKey() {
+            // A like on dataset tag "hip-hop" must raise the "hip hop" weight
+            // (ANGRY 0.65 -> 0.70) for both spellings, not create a shadow
+            // "hip-hop" entry that collapses the score to the bare adjustment.
+            EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.ANGRY, "hip-hop", true);
+
+            double hyphenated = EmotionContentMatrix.scoreSpotify(Emotion.ANGRY, 1.0, List.of("hip-hop"));
+            double spaced = EmotionContentMatrix.scoreSpotify(Emotion.ANGRY, 1.0, List.of("hip hop"));
+            assertThat(hyphenated).isCloseTo(0.70, within(1e-6));
+            assertThat(spaced).isCloseTo(0.70, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("a like on a substring-resolved genre raises its score instead of collapsing it")
+        void likeOnSubstringResolvedGenreRaises() {
+            // "deep house" is not an exact matrix key; it resolves via the "house"
+            // substring (HAPPY = 0.80). One like must yield 0.85, not collapse the
+            // score to the bare 0.05 adjustment by short-circuiting the scan.
+            double before = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("deep house"));
+            assertThat(before).isCloseTo(0.80, within(TOL));
+
+            EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.HAPPY, "deep house", true);
+
+            double after = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("deep house"));
+            assertThat(after).isCloseTo(0.85, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("dislikes on a substring-resolved genre accumulate from its resolved base")
+        void dislikesOnSubstringResolvedGenreAccumulate() {
+            // Two dislikes on "deep house" must step 0.80 -> 0.75 -> 0.70; the
+            // cumulative adjustment must not be clamped against a base of 0.
+            EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.HAPPY, "deep house", false);
+            EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.HAPPY, "deep house", false);
+
+            double after = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("deep house"));
+            assertThat(after).isCloseTo(0.70, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("feedback on a substring-resolved genre does not leak onto the base key")
+        void substringFeedbackDoesNotLeakOntoBaseKey() {
+            EmotionContentMatrix.updateMatrixWeightOnFeedback(Emotion.HAPPY, "deep house", true);
+
+            double baseKey = EmotionContentMatrix.scoreSpotify(Emotion.HAPPY, 1.0, List.of("house"));
+            assertThat(baseKey).isCloseTo(0.80, within(TOL));
         }
 
         @Test
@@ -230,6 +319,17 @@ class EmotionContentMatrixTest {
             Map<String, Double> personal = Map.of("ANGRY:southern hip hop", 0.20);
             double score = EmotionContentMatrix.scoreSpotify(
                     Emotion.ANGRY, 1.0, List.of("southern hip hop"), personal);
+            assertThat(score).isCloseTo(0.85, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("personal adjustment keyed on the normalized genre applies to the hyphenated tag")
+        void personalKeyUsesNormalizedGenre() {
+            // The stored personal key uses the normalized spelling ("hip hop");
+            // a track carrying the raw dataset tag "hip-hop" must still hit it.
+            Map<String, Double> personal = Map.of("ANGRY:hip hop", 0.20);
+            double score = EmotionContentMatrix.scoreSpotify(
+                    Emotion.ANGRY, 1.0, List.of("hip-hop"), personal);
             assertThat(score).isCloseTo(0.85, within(1e-6));
         }
 

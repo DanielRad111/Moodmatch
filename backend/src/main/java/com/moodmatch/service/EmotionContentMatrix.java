@@ -96,7 +96,7 @@ public class EmotionContentMatrix {
         // Spotify: Emotion → Artist Genre Tag → Weight
         // These are the genre strings Spotify attaches to artists.
         // =========================================================================
-        private static final Map<Emotion, Map<String, Double>> SPOTIFY_GENRE_WEIGHTS = Map.of(
+        private static final Map<Emotion, Map<String, Double>> SPOTIFY_GENRE_WEIGHTS = normalizeGenreKeys(Map.of(
                         Emotion.HAPPY, Map.ofEntries(
                                         Map.entry("pop", 1.00),
                                         Map.entry("dance pop", 0.95),
@@ -179,10 +179,30 @@ public class EmotionContentMatrix {
                                         Map.entry("country", 0.60),
                                         Map.entry("hip hop", 0.55),
                                         Map.entry("rap", 0.50),
-                                        Map.entry("trap", 0.45)));
+                                        Map.entry("trap", 0.45))));
 
         // Neutral Spotify weights — used for confidence blending
         private static final Map<String, Double> SPOTIFY_NEUTRAL_WEIGHTS = SPOTIFY_GENRE_WEIGHTS.get(Emotion.NEUTRAL);
+
+        /**
+         * Canonical spelling for a genre tag: lowercase, trimmed, hyphens as spaces.
+         * The dataset uses hyphenated tags ("hip-hop") while the matrix keys use
+         * spaces ("hip hop"); both incoming genres and matrix keys go through this
+         * so lookups, substring matching, and feedback keys all agree.
+         */
+        public static String normalizeGenre(String genre) {
+                return genre.toLowerCase().trim().replace('-', ' ');
+        }
+
+        private static Map<Emotion, Map<String, Double>> normalizeGenreKeys(Map<Emotion, Map<String, Double>> raw) {
+                Map<Emotion, Map<String, Double>> normalized = new java.util.HashMap<>();
+                raw.forEach((emotion, weights) -> {
+                        Map<String, Double> byKey = new java.util.HashMap<>();
+                        weights.forEach((genre, weight) -> byKey.merge(normalizeGenre(genre), weight, Math::max));
+                        normalized.put(emotion, Map.copyOf(byKey));
+                });
+                return Map.copyOf(normalized);
+        }
 
         // =========================================================================
         // Adaptive Feedback Overlay (mutable, in-memory)
@@ -203,7 +223,7 @@ public class EmotionContentMatrix {
          * @param isPositive true = LIKED, false = DISLIKED
          */
         public static void updateMatrixWeightOnFeedback(Emotion emotion, String genre, boolean isPositive) {
-                String normalizedGenre = genre.toLowerCase().trim();
+                String normalizedGenre = normalizeGenre(genre);
                 double delta = isPositive ? 0.05 : -0.05;
 
                 WEIGHT_ADJUSTMENTS
@@ -211,7 +231,7 @@ public class EmotionContentMatrix {
                         .merge(normalizedGenre, delta, (oldVal, newVal) -> {
                                 // Get the base weight to calculate effective bounds
                                 Map<String, Double> baseWeights = SPOTIFY_GENRE_WEIGHTS.getOrDefault(emotion, Map.of());
-                                double baseWeight = baseWeights.getOrDefault(normalizedGenre, 0.0);
+                                double baseWeight = baseSpotifyWeight(baseWeights, normalizedGenre);
                                 double effective = baseWeight + oldVal + newVal;
                                 // Clamp the adjustment so effective weight stays in [0.0, 1.0]
                                 double clampedEffective = Math.max(0.0, Math.min(1.0, effective));
@@ -239,21 +259,28 @@ public class EmotionContentMatrix {
         }
 
         /**
-         * Get the effective weight for a genre under a given emotion,
-         * combining the static base weight with any global feedback adjustments.
-         * Personal per-user adjustments are applied by the caller after base resolution.
+         * Static base weight for a genre: exact matrix key first, otherwise the
+         * best substring match ("deep house" resolves via "house"). Used by both
+         * scoring and the feedback clamp so adjustments always accumulate against
+         * the same base the genre actually scores from.
          */
-        private static double getEffectiveWeight(Map<String, Double> baseWeights, Emotion emotion, String genre) {
-                double base = baseWeights.getOrDefault(genre, -1.0);
-                ConcurrentHashMap<String, Double> adjustments = WEIGHT_ADJUSTMENTS.get(emotion);
-                if (adjustments != null) {
-                        Double adj = adjustments.get(genre);
-                        if (adj != null) {
-                                if (base < 0) base = 0.0; // genre was unmapped, now has an adjustment
-                                return Math.max(0.0, Math.min(1.0, base + adj));
+        private static double baseSpotifyWeight(Map<String, Double> baseWeights, String normalizedGenre) {
+                Double exact = baseWeights.get(normalizedGenre);
+                if (exact != null) return exact;
+                double best = 0.0;
+                for (Map.Entry<String, Double> entry : baseWeights.entrySet()) {
+                        if (normalizedGenre.contains(entry.getKey())) {
+                                best = Math.max(best, entry.getValue());
                         }
                 }
-                return base; // may be the -1 sentinel meaning "unmapped, no adjustment"
+                return best;
+        }
+
+        /** Cumulative global feedback adjustment for a genre under an emotion (0.0 when absent). */
+        private static double adjustmentFor(Emotion emotion, String genre) {
+                ConcurrentHashMap<String, Double> adjustments = WEIGHT_ADJUSTMENTS.get(emotion);
+                if (adjustments == null) return 0.0;
+                return adjustments.getOrDefault(genre, 0.0);
         }
 
         // =========================================================================
@@ -279,17 +306,19 @@ public class EmotionContentMatrix {
 
                 Map<Integer, Double> emotionWeights = TMDB_GENRE_WEIGHTS.getOrDefault(emotion, Map.of());
 
-                double bestScore = 0.0;
+                // Average over all listed genres: a movie is only as on-mood as its
+                // whole genre profile. Taking the max instead would let any blockbuster
+                // carrying a secondary Drama tag tie with an actual drama.
+                double sum = 0.0;
                 for (Integer genreId : genreIds) {
                         double emotionWeight = emotionWeights.getOrDefault(genreId, 0.0);
                         emotionWeight = Math.max(0.0, Math.min(1.0,
                                         emotionWeight + personalAdj(personalAdjustments, emotion, String.valueOf(genreId))));
                         double neutralWeight = TMDB_NEUTRAL_WEIGHTS.getOrDefault(genreId, 0.0);
-                        double blendedWeight = confidence * emotionWeight + (1.0 - confidence) * neutralWeight;
-                        bestScore = Math.max(bestScore, blendedWeight);
+                        sum += confidence * emotionWeight + (1.0 - confidence) * neutralWeight;
                 }
 
-                return Math.min(bestScore, 1.0);
+                return Math.min(sum / genreIds.size(), 1.0);
         }
 
         /**
@@ -316,18 +345,28 @@ public class EmotionContentMatrix {
 
                 double bestScore = 0.0;
                 for (String genre : artistGenres) {
-                        String normalizedGenre = genre.toLowerCase().trim();
+                        String normalizedGenre = normalizeGenre(genre);
 
-                        double emotionWeight = getEffectiveWeight(emotionWeights, emotion, normalizedGenre);
-                        if (emotionWeight < 0) {
-                                emotionWeight = 0.0;
+                        // Resolve the base weight first (exact key, else substring scan),
+                        // THEN apply the genre's own feedback adjustment on top — an
+                        // adjustment on an unmapped genre must never replace its
+                        // substring-resolved base with the bare adjustment value.
+                        double emotionWeight;
+                        Double exactBase = emotionWeights.get(normalizedGenre);
+                        if (exactBase != null) {
+                                emotionWeight = Math.max(0.0, Math.min(1.0,
+                                                exactBase + adjustmentFor(emotion, normalizedGenre)));
+                        } else {
+                                double resolved = 0.0;
                                 for (Map.Entry<String, Double> entry : emotionWeights.entrySet()) {
-                                        double effectiveEntry = getEffectiveWeight(emotionWeights, emotion, entry.getKey());
-                                        if (effectiveEntry < 0) effectiveEntry = entry.getValue();
                                         if (normalizedGenre.contains(entry.getKey())) {
-                                                emotionWeight = Math.max(emotionWeight, effectiveEntry);
+                                                double effectiveEntry = Math.max(0.0, Math.min(1.0,
+                                                                entry.getValue() + adjustmentFor(emotion, entry.getKey())));
+                                                resolved = Math.max(resolved, effectiveEntry);
                                         }
                                 }
+                                emotionWeight = Math.max(0.0, Math.min(1.0,
+                                                resolved + adjustmentFor(emotion, normalizedGenre)));
                         }
                         // Per-user personal overlay on the resolved emotion weight (single clamp),
                         // mirroring scoreTmdb so the substring scan is never short-circuited.

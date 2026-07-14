@@ -49,6 +49,10 @@ app:
     api-key: ${TMDB_API_KEY:your-tmdb-api-key}
     base-url: https://api.themoviedb.org/3
 
+  dataset:
+    path: ${DATASET_PATH:/data/spotify_data.csv}
+    import-enabled: ${DATASET_IMPORT_ENABLED:true}
+
 
 # OpenAPI
 springdoc:

@@ -6,18 +6,21 @@ import com.moodmatch.entity.EmotionRecord;
 import com.moodmatch.entity.Recommendation;
 import com.moodmatch.entity.MovieRecommendation;
 import com.moodmatch.entity.MusicRecommendation;
+import com.moodmatch.entity.Track;
 import com.moodmatch.entity.User;
 import com.moodmatch.enums.Emotion;
 import com.moodmatch.enums.RecommendationFeedback;
 import com.moodmatch.enums.RecommendationType;
 import com.moodmatch.repository.EmotionRecordRepository;
 import com.moodmatch.repository.RecommendationRepository;
+import com.moodmatch.repository.TrackRepository;
 import com.moodmatch.repository.UserPreferenceRepository;
 import com.moodmatch.repository.UserRepository;
 import com.moodmatch.entity.UserPreference;
 import com.moodmatch.enums.MoodStrategy;
 import com.moodmatch.service.external.SpotifyService;
 import com.moodmatch.service.external.TmdbService;
+import com.moodmatch.service.external.TrackLibraryService;
 
 import java.time.LocalDateTime;
 import jakarta.persistence.EntityNotFoundException;
@@ -47,6 +50,8 @@ public class RecommendationService {
     private final UserPreferenceRepository userPreferenceRepository;
     private final SpotifyService spotifyService;
     private final TmdbService tmdbService;
+    private final TrackLibraryService trackLibraryService;
+    private final TrackRepository trackRepository;
 
     /**
      * Generate recommendations with hybrid scoring:
@@ -88,7 +93,7 @@ public class RecommendationService {
 
         // ====== MUSIC RECOMMENDATIONS ======
         // Fetch a larger pool (20) so the diversity filter has enough candidates to work with.
-        List<Map<String, String>> musicCandidates = spotifyService.getRecommendations(targetEmotion, confidence, prefs, 20, recentExternalIds);
+        List<Map<String, String>> musicCandidates = trackLibraryService.getRecommendations(targetEmotion, confidence, prefs, 20, recentExternalIds);
 
         // Score all candidates in memory (not persisted yet)
         musicCandidates.sort(Comparator.comparingDouble(
@@ -131,6 +136,28 @@ public class RecommendationService {
                     .score(hybridScore)
                     .build();
             recommendations.add(recommendationRepository.save(r));
+        }
+
+        // Thumbnail enrichment: one batched catalog call for displayed tracks
+        // missing art; cache the result onto the Track row so it is fetched once.
+        List<Recommendation> musicNeedingArt = recommendations.stream()
+                .filter(r -> r instanceof MusicRecommendation)
+                .filter(r -> r.getThumbnailUrl() == null || r.getThumbnailUrl().isEmpty())
+                .filter(r -> r.getExternalId() != null)
+                .toList();
+        if (!musicNeedingArt.isEmpty()) {
+            List<String> ids = musicNeedingArt.stream().map(Recommendation::getExternalId).toList();
+            Map<String, String> art = spotifyService.fetchThumbnails(ids);
+            for (Recommendation r : musicNeedingArt) {
+                String url = art.get(r.getExternalId());
+                if (url == null || url.isEmpty()) continue;
+                r.setThumbnailUrl(url);
+                recommendationRepository.save(r);
+                trackRepository.findByTrackId(r.getExternalId()).ifPresent(tr -> {
+                    tr.setThumbnailUrl(url);
+                    trackRepository.save(tr);
+                });
+            }
         }
 
         // ====== MOVIE RECOMMENDATIONS ======
@@ -284,7 +311,7 @@ public class RecommendationService {
             // preference can override the majority. Key: "EMOTION:genre".
             UserPreference prefs = userPreferenceRepository.findByUserId(userId)
                     .orElseGet(() -> UserPreference.builder().user(rec.getUser()).build());
-            String personalKey = emotion.name() + ":" + musicRec.getGenre().toLowerCase().trim();
+            String personalKey = emotion.name() + ":" + EmotionContentMatrix.normalizeGenre(musicRec.getGenre());
             double personalDelta = isPositive ? 0.05 : -0.05;
             double updated = prefs.getPersonalAdjustments().getOrDefault(personalKey, 0.0) + personalDelta;
             updated = Math.max(-1.0, Math.min(1.0, updated)); // clamp stored cumulative value

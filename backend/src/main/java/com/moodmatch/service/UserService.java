@@ -68,6 +68,9 @@ public class UserService {
         if (request.getPreferredMovieGenres() != null) {
             preference.setPreferredMovieGenres(request.getPreferredMovieGenres());
         }
+        if (request.getMoodStrategy() != null) {
+            preference.setMoodStrategy(request.getMoodStrategy());
+        }
 
         return preferenceRepository.save(preference);
     }

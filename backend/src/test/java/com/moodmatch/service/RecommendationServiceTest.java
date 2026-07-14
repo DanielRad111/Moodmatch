@@ -13,10 +13,12 @@ import com.moodmatch.enums.RecommendationFeedback;
 import com.moodmatch.enums.RecommendationType;
 import com.moodmatch.repository.EmotionRecordRepository;
 import com.moodmatch.repository.RecommendationRepository;
+import com.moodmatch.repository.TrackRepository;
 import com.moodmatch.repository.UserPreferenceRepository;
 import com.moodmatch.repository.UserRepository;
 import com.moodmatch.service.external.SpotifyService;
 import com.moodmatch.service.external.TmdbService;
+import com.moodmatch.service.external.TrackLibraryService;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,8 +42,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,6 +73,8 @@ class RecommendationServiceTest {
     @Mock private UserPreferenceRepository userPreferenceRepository;
     @Mock private SpotifyService spotifyService;
     @Mock private TmdbService tmdbService;
+    @Mock private TrackLibraryService trackLibraryService;
+    @Mock private TrackRepository trackRepository;
 
     @InjectMocks private RecommendationService recommendationService;
 
@@ -104,8 +110,9 @@ class RecommendationServiceTest {
         when(recommendationRepository.findByUserIdAndCreatedAtAfterOrderByCreatedAtDesc(eq(USER_ID), any(), any()))
                 .thenReturn(Page.empty());
         // Service sorts the music pool in place, so it must receive a mutable list.
-        when(spotifyService.getRecommendations(any(), anyDouble(), any(), eq(20), any()))
+        when(trackLibraryService.getRecommendations(any(), anyDouble(), any(), eq(20), any()))
                 .thenReturn(new ArrayList<>(music));
+        lenient().when(spotifyService.fetchThumbnails(any())).thenReturn(java.util.Map.of());
         when(tmdbService.getRecommendations(any(), anyDouble(), any(), eq(5), any())).thenReturn(movies);
         when(recommendationRepository.save(any(Recommendation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -128,7 +135,7 @@ class RecommendationServiceTest {
 
             ArgumentCaptor<Emotion> music = ArgumentCaptor.forClass(Emotion.class);
             ArgumentCaptor<Emotion> movie = ArgumentCaptor.forClass(Emotion.class);
-            verify(spotifyService).getRecommendations(music.capture(), anyDouble(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(music.capture(), anyDouble(), any(), eq(20), any());
             verify(tmdbService).getRecommendations(movie.capture(), anyDouble(), any(), eq(5), any());
 
             assertThat(music.getValue()).isEqualTo(Emotion.HAPPY);
@@ -144,7 +151,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Emotion> emo = ArgumentCaptor.forClass(Emotion.class);
-            verify(spotifyService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
             assertThat(emo.getValue()).isEqualTo(Emotion.NEUTRAL);
         }
 
@@ -157,7 +164,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Emotion> emo = ArgumentCaptor.forClass(Emotion.class);
-            verify(spotifyService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
             assertThat(emo.getValue()).isEqualTo(Emotion.SAD);
         }
 
@@ -170,7 +177,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Emotion> emo = ArgumentCaptor.forClass(Emotion.class);
-            verify(spotifyService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(emo.capture(), anyDouble(), any(), eq(20), any());
             assertThat(emo.getValue()).isEqualTo(Emotion.FEAR);
         }
     }
@@ -192,7 +199,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Double> conf = ArgumentCaptor.forClass(Double.class);
-            verify(spotifyService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
             assertThat(conf.getValue()).isCloseTo(0.8, within(1e-9));
         }
 
@@ -205,7 +212,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Double> conf = ArgumentCaptor.forClass(Double.class);
-            verify(spotifyService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
             assertThat(conf.getValue()).isCloseTo(0.5, within(1e-9));
         }
 
@@ -218,7 +225,7 @@ class RecommendationServiceTest {
             recommendationService.generateRecommendations(USER_ID, EMO_ID);
 
             ArgumentCaptor<Double> conf = ArgumentCaptor.forClass(Double.class);
-            verify(spotifyService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
+            verify(trackLibraryService).getRecommendations(any(), conf.capture(), any(), eq(20), any());
             assertThat(conf.getValue()).isCloseTo(1.0, within(1e-9));
         }
     }
@@ -398,6 +405,7 @@ class RecommendationServiceTest {
             when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
 
             try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre(anyString())).thenCallRealMethod();
                 recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
             }
 
@@ -418,6 +426,7 @@ class RecommendationServiceTest {
             when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
 
             try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre(anyString())).thenCallRealMethod();
                 recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.DISLIKED);
             }
 
@@ -425,6 +434,27 @@ class RecommendationServiceTest {
             verify(userPreferenceRepository).save(saved.capture());
             assertThat(saved.getValue().getPersonalAdjustments())
                     .containsEntry("SAD:emo", -0.05);
+        }
+
+        @Test
+        @DisplayName("hyphenated genre writes the personal key under its normalized spelling")
+        void hyphenatedGenreWritesNormalizedPersonalKey() {
+            EmotionRecord record = emotionRecord(Emotion.HAPPY, 80.0);
+            MusicRecommendation rec = MusicRecommendation.builder()
+                    .user(user).emotionRecord(record).genre("hip-hop").title("t").artist("A").build();
+            when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
+            UserPreference prefs = UserPreference.builder().user(user).build();
+            when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
+
+            try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre("hip-hop")).thenReturn("hip hop");
+                recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
+            }
+
+            ArgumentCaptor<UserPreference> saved = ArgumentCaptor.forClass(UserPreference.class);
+            verify(userPreferenceRepository).save(saved.capture());
+            assertThat(saved.getValue().getPersonalAdjustments())
+                    .containsEntry("HAPPY:hip hop", 0.05);
         }
 
         @Test
@@ -439,6 +469,7 @@ class RecommendationServiceTest {
             when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.of(prefs));
 
             try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre(anyString())).thenCallRealMethod();
                 recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
             }
 
@@ -455,6 +486,7 @@ class RecommendationServiceTest {
             when(userPreferenceRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
 
             try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre(anyString())).thenCallRealMethod();
                 recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
             }
 
@@ -473,6 +505,7 @@ class RecommendationServiceTest {
             when(recommendationRepository.findById(5L)).thenReturn(Optional.of(rec));
 
             try (MockedStatic<EmotionContentMatrix> matrix = mockStatic(EmotionContentMatrix.class)) {
+                matrix.when(() -> EmotionContentMatrix.normalizeGenre(anyString())).thenCallRealMethod();
                 recommendationService.submitFeedback(USER_ID, 5L, RecommendationFeedback.LIKED);
             }
 

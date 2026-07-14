@@ -29,3 +29,14 @@ CLAUDE.md
 .claude/
 .claudeignore
 memory/
+
+# AI Assistants and Tools
+.superpowers/
+.aider*/
+.cursor*/
+.gemini/
+
+# Chat Histories and Markdown
+*chat_history*.md
+*.md
+!README.md

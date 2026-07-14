@@ -1,4 +1,5 @@
 # PyTorch and ML dependencies
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.0.0
 torchvision>=0.15.0
 opencv-python>=4.5.0
@@ -10,7 +11,7 @@ pillow>=9.0.0
 seaborn>=0.12.0
 
 # TensorFlow (for emotion model)
-tensorflow>=2.13.0
+tensorflow-cpu>=2.13.0
 mtcnn>=0.1.1
 
 # Face recognition / embedding (InsightFace + ArcFace buffalo_l)

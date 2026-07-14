@@ -1,7 +1,7 @@
 # Python
-__pycache__/
-*.py[cod]
-*$py.class
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
 *.so
 .Python
 venv/
@@ -17,7 +17,7 @@ ENV/
 app/data/
 
 # Models (doar pentru build - în production ar trebui incluse)
-# app/*.h5
+app/*.h5
 
 # Frontend
 frontend/
